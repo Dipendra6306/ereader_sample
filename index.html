@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Rust + WASM EPUB Reader</title>
+    <link rel="stylesheet" href="/src/styles.css" />
+  </head>
+  <body>
+    <div id="app" class="reader-shell">
+      <header class="toolbar" aria-label="Reader toolbar">
+        <div class="toolbar-left">
+          <button
+            id="toc-toggle-btn"
+            class="icon-btn"
+            type="button"
+            aria-expanded="false"
+            aria-controls="toc-drawer"
+            disabled
+            title="Table of Contents"
+          >
+            Contents
+          </button>
+          <div class="book-heading">
+            <h1 id="book-title" class="book-title">Rust + WASM EPUB Reader</h1>
+            <p id="chapter-subtitle" class="chapter-subtitle">Upload an EPUB file to start reading</p>
+          </div>
+        </div>
+
+        <div class="toolbar-right">
+          <div class="font-controls" role="group" aria-label="Font size controls">
+            <button id="font-dec-btn" class="icon-btn" type="button" title="Decrease font size" disabled>
+              A&minus;
+            </button>
+            <span id="font-size-label" class="font-size-label" aria-live="polite">18px</span>
+            <button id="font-inc-btn" class="icon-btn" type="button" title="Increase font size" disabled>
+              A+
+            </button>
+          </div>
+
+          <button
+            id="theme-toggle-btn"
+            class="icon-btn"
+            type="button"
+            aria-pressed="false"
+            title="Toggle light/dark background"
+          >
+            Dark Mode
+          </button>
+
+          <label class="upload-btn" for="epub-file-input">
+            Upload EPUB
+          </label>
+          <input
+            id="epub-file-input"
+            type="file"
+            accept=".epub,application/epub+zip"
+            class="sr-only"
+          />
+        </div>
+      </header>
+
+      <div id="error-banner" class="error-banner" role="alert" hidden>
+        <span id="error-message"></span>
+        <button id="error-dismiss-btn" class="banner-close" type="button" aria-label="Dismiss error">
+          &times;
+        </button>
+      </div>
+
+      <div id="warning-banner" class="warning-banner" role="status" hidden>
+        <span id="warning-message"></span>
+        <button id="warning-dismiss-btn" class="banner-close" type="button" aria-label="Dismiss warning">
+          &times;
+        </button>
+      </div>
+
+      <div class="workspace">
+        <aside id="toc-drawer" class="toc-drawer" aria-label="Table of contents" hidden>
+          <div class="toc-header">
+            <h2>Table of Contents</h2>
+            <button id="toc-close-btn" class="banner-close" type="button" aria-label="Close table of contents">
+              &times;
+            </button>
+          </div>
+          <div id="book-meta-author" class="toc-author"></div>
+          <nav id="toc-list" class="toc-list"></nav>
+        </aside>
+
+        <main id="reader-main" class="reader-main">
+          <section id="empty-state" class="empty-state" aria-label="Upload EPUB">
+            <div id="drop-zone" class="drop-zone">
+              <h2>Open an EPUB Book</h2>
+              <p>
+                Select or drop a <code>.epub</code> file. Parsing, layout, and Canvas 2D rendering run
+                entirely locally via Rust and WebAssembly.
+              </p>
+              <div class="empty-actions">
+                <label class="primary-btn" for="epub-file-input">Choose EPUB File</label>
+                <button id="load-sample-btn" class="secondary-btn" type="button">
+                  Load Sample Book
+                </button>
+              </div>
+              <p id="wasm-status" class="wasm-status">Initializing WebAssembly engine...</p>
+            </div>
+          </section>
+
+          <div id="reader-viewport" class="reader-viewport" hidden>
+            <div class="canvas-sticky-layer">
+              <canvas id="reader-canvas"></canvas>
+            </div>
+            <div id="scroll-spacer" class="scroll-spacer"></div>
+          </div>
+        </main>
+      </div>
+
+      <footer class="nav-bar" aria-label="Chapter navigation">
+        <button id="prev-chapter-btn" class="nav-btn" type="button" disabled>
+          &larr; Previous
+        </button>
+
+        <div class="chapter-picker-wrap">
+          <label for="chapter-select" class="sr-only">Select chapter</label>
+          <select id="chapter-select" class="chapter-select" disabled>
+            <option value="">No book loaded</option>
+          </select>
+          <span id="chapter-indicator" class="chapter-indicator">0 / 0</span>
+        </div>
+
+        <button id="next-chapter-btn" class="nav-btn" type="button" disabled>
+          Next &rarr;
+        </button>
+      </footer>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
