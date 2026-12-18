@@ -701,3 +701,42 @@ div[epub|type~='z3998:author'] { font-size: small; font-weight: bold; text-align
     });
     assert!(author_centered_bold, "z3998:author div should be centered and bold");
 }
+
+#[test]
+fn handles_nested_svg_and_leading_anchor_whitespace() {
+    let buf = Vec::new();
+    let mut zip = ZipWriter::new(Cursor::new(buf));
+    let stored = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+    let deflated = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+
+    zip.start_file("mimetype", stored).unwrap();
+    zip.write_all(b"application/epub+zip").unwrap();
+    zip.start_file("META-INF/container.xml", deflated).unwrap();
+    zip.write_all(br#"<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>"#).unwrap();
+    zip.start_file("OEBPS/content.opf", deflated).unwrap();
+    zip.write_all(br#"<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Parser Fixes Test</dc:title><dc:creator>Test</dc:creator></metadata><manifest><item id="ch1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="img" href="cover.png" media-type="image/png"/></manifest><spine><itemref idref="ch1"/></spine></package>"#).unwrap();
+    zip.start_file("OEBPS/cover.png", deflated).unwrap();
+    zip.write_all(&generate_sample_png()).unwrap();
+    zip.start_file("OEBPS/ch1.xhtml", deflated).unwrap();
+    zip.write_all(br#"<html xmlns="http://www.w3.org/1999/xhtml" xmlns:xlink="http://www.w3.org/1999/xlink"><body>
+      <svg viewBox="0 0 100 100"><svg viewBox="0 0 50 50"><rect/></svg><image xlink:href="cover.png"/></svg>
+      <p><a id="p1"/>   Leading anchor text</p>
+    </body></html>"#).unwrap();
+
+    let epub_bytes = zip.finish().unwrap().into_inner();
+    let book = EpubBook::from_bytes(epub_bytes).unwrap();
+    let mut res = ResourceManager::new(book);
+    let doc = res.get_chapter(0).unwrap().clone();
+
+    let has_cover = doc.blocks.iter().any(|b| matches!(b, epub_engine::content::xhtml::BlockNode::Image { resolved_path, .. } if resolved_path == "OEBPS/cover.png"));
+    assert!(has_cover, "Nested <svg> should not close outer <svg> before <image>");
+
+    let has_trimmed_text = doc.blocks.iter().any(|b| match b {
+        epub_engine::content::xhtml::BlockNode::Paragraph { inlines, .. } => inlines.iter().any(|inl| match inl {
+            epub_engine::content::xhtml::InlineNode::Text { text, .. } => text == "Leading anchor text",
+            _ => false,
+        }),
+        _ => false,
+    });
+    assert!(has_trimmed_text, "Whitespace after leading empty <a> anchor should be trimmed");
+}
