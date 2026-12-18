@@ -208,6 +208,7 @@ pub fn parse_xhtml_chapter(
         },
         Svg {
             blocks: Vec<BlockNode>,
+            depth: usize,
         },
         Ignored {
             tag: String,
@@ -301,7 +302,7 @@ pub fn parse_xhtml_chapter(
         for frame in stack.iter_mut().rev() {
             let frame_style = frame.style.clone();
             match &mut frame.kind {
-                FrameKind::Svg { blocks } => {
+                FrameKind::Svg { blocks, .. } => {
                     blocks.push(block);
                     return;
                 }
@@ -443,7 +444,7 @@ pub fn parse_xhtml_chapter(
                     );
                 }
             }
-            FrameKind::Svg { blocks } => {
+            FrameKind::Svg { blocks, .. } => {
                 for b in blocks {
                     push_block(stack, b);
                 }
@@ -508,8 +509,14 @@ pub fn parse_xhtml_chapter(
                     continue;
                 }
 
-                // Inside SVG, extract <image xlink:href="..."> or <image href="..."> for cover pages.
-                if stack.iter().any(|f| matches!(f.kind, FrameKind::Svg { .. })) {
+                // Inside SVG, track nested <svg> depth and extract <image xlink:href="..."> for cover pages.
+                if let Some(svg_idx) = stack.iter().rposition(|f| matches!(f.kind, FrameKind::Svg { .. })) {
+                    if tag == "svg" {
+                        if let FrameKind::Svg { ref mut depth, .. } = stack[svg_idx].kind {
+                            *depth += 1;
+                        }
+                        continue;
+                    }
                     if tag == "image" {
                         let attrs = extract_attrs(e, &reader);
                         if let Some(src) = attrs.href_or_src() {
@@ -567,7 +574,10 @@ pub fn parse_xhtml_chapter(
                         attrs.style.as_deref(),
                     );
                     stack.push(StackFrame {
-                        kind: FrameKind::Svg { blocks: Vec::new() },
+                        kind: FrameKind::Svg {
+                            blocks: Vec::new(),
+                            depth: 0,
+                        },
                         style: computed,
                         element_key: el_key,
                         anchor_ids: attrs.anchor_ids(),
@@ -860,6 +870,16 @@ pub fn parse_xhtml_chapter(
             }
             Ok(Event::End(ref e)) => {
                 let tag = String::from_utf8_lossy(e.local_name().as_ref()).to_ascii_lowercase();
+                if tag == "svg" {
+                    if let Some(FrameKind::Svg { ref mut depth, .. }) =
+                        stack.last_mut().map(|f| &mut f.kind)
+                    {
+                        if *depth > 0 {
+                            *depth -= 1;
+                            continue;
+                        }
+                    }
+                }
                 if stack.len() <= 1 || tag == "html" || is_void_html_tag(&tag) {
                     continue;
                 }
@@ -1416,18 +1436,21 @@ fn normalize_inline_ws(s: &str) -> String {
 }
 
 fn trim_inlines(mut inlines: Vec<InlineNode>) -> Vec<InlineNode> {
-    while let Some(first) = inlines.first_mut() {
-        match first {
+    let mut idx = 0;
+    while idx < inlines.len() {
+        match &mut inlines[idx] {
+            InlineNode::Anchor(_) => {
+                idx += 1;
+            }
             InlineNode::Text { text, .. } => {
                 let trimmed = text.trim_start().to_string();
                 if trimmed.is_empty() {
-                    inlines.remove(0);
+                    inlines.remove(idx);
                 } else {
                     *text = trimmed;
                     break;
                 }
             }
-            InlineNode::Anchor(_) => break,
             _ => break,
         }
     }
